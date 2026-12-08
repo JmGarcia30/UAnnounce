@@ -662,26 +662,49 @@ async function markHostedPreview() {
   }
 }
 
+function isAuthRoute(route) {
+  return ['/', '/login', '/register'].includes(route.replace(/\/$/, '') || '/');
+}
+function showAuthRoute(route) {
+  const registering = route.replace(/\/$/, '') === '/register';
+  const wasRegistering = !$('registration').hidden;
+  if (registering !== wasRegistering) {
+    const previousForm = $(registering ? 'loginForm' : 'registerForm');
+    for (const field of previousForm.querySelectorAll('input[autocomplete="current-password"], input[autocomplete="new-password"]')) field.value = '';
+    hidePasswords(previousForm);
+    $('notice').hidden = true;
+  }
+  document.title = registering ? 'UAnnounce | Register' : 'UAnnounce | Log in';
+  $('authShell').hidden = false;
+  $('landing').hidden = registering;
+  $('registration').hidden = !registering;
+  const active = $(registering ? 'tabRegister' : 'tabLogin');
+  const inactive = $(registering ? 'tabLogin' : 'tabRegister');
+  active.setAttribute('aria-current', 'page');
+  inactive.removeAttribute('aria-current');
+}
+
 async function start() {
   for (const field of document.querySelectorAll('input[type=password]')) addPasswordToggle(field);
   fillYears($('registerForm').elements.year_level);
   fillYears($('profileForm').elements.year_level);
   await markHostedPreview();
   const route = location.pathname.replace(/\/$/, '') || '/';
-  if (route === '/' || route === '/login') {
-    document.title = 'UAnnounce | Log in';
-    $('tabLogin').setAttribute('aria-current', 'page');
-    $('tabRegister').removeAttribute('aria-current');
-    $('authShell').hidden = false;
-    $('landing').hidden = false;
-    return;
-  }
-  if (route === '/register') {
-    document.title = 'UAnnounce | Register';
-    $('tabRegister').setAttribute('aria-current', 'page');
-    $('tabLogin').removeAttribute('aria-current');
-    $('authShell').hidden = false;
-    $('registration').hidden = false;
+  if (isAuthRoute(route)) {
+    showAuthRoute(route);
+    $('authShell').addEventListener('click', event => {
+      const link = event.target.closest('a[href]');
+      if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = new URL(link.href, location.href);
+      if (target.origin !== location.origin || !isAuthRoute(target.pathname)) return;
+      event.preventDefault();
+      if (target.pathname !== location.pathname) history.pushState(null, '', target.pathname);
+      showAuthRoute(target.pathname);
+    });
+    window.addEventListener('popstate', () => {
+      if (isAuthRoute(location.pathname)) showAuthRoute(location.pathname);
+      else location.reload();
+    });
     return;
   }
   $('topNav').hidden = false;
