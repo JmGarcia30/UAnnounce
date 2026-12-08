@@ -642,10 +642,23 @@ function renderWorkspace() {
   return showManagement();
 }
 
+function markHostedPreview() {
+  if (!location.hostname.endsWith('.vercel.app')) return;
+  for (const id of ['loginForm', 'registerForm']) {
+    const form = $(id);
+    const message = element('p', 'Design preview only. Sign-in and registration are unavailable until cloud services are connected. Do not enter real credentials.', 'meta');
+    message.setAttribute('role', 'status');
+    form.before(message);
+    for (const control of form.querySelectorAll('input, select, button')) control.disabled = true;
+    form.onsubmit = event => event.preventDefault();
+  }
+}
+
 async function start() {
   for (const field of document.querySelectorAll('input[type=password]')) addPasswordToggle(field);
   fillYears($('registerForm').elements.year_level);
   fillYears($('profileForm').elements.year_level);
+  markHostedPreview();
   const route = location.pathname.replace(/\/$/, '') || '/';
   if (route === '/' || route === '/login') {
     document.title = 'UAnnounce | Log in';
