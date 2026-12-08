@@ -5,14 +5,16 @@ const crypto = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { makeStore, checkPassword, hashPassword, categories } = require('./store');
 
-const preview = process.env.VERCEL === '1' || process.env.APP_MODE === 'preview';
-const azure = !preview && process.env.APP_MODE === 'azure';
+const hosted = process.env.VERCEL === '1';
+const neon = hosted && Boolean(process.env.DATABASE_URL);
+const preview = (hosted && !neon) || (!hosted && process.env.APP_MODE === 'preview');
+const azure = !hosted && !preview && process.env.APP_MODE === 'azure';
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '127.0.0.1';
-const origin = new URL(preview && process.env.VERCEL ? 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'u-announce.vercel.app') : (process.env.PUBLIC_ORIGIN || 'http://localhost:' + port)).origin;
+const origin = new URL(hosted ? 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'u-announce.vercel.app') : (process.env.PUBLIC_ORIGIN || 'http://localhost:' + port)).origin;
 if (azure && !origin.startsWith('https://')) throw Error('Azure mode requires HTTPS PUBLIC_ORIGIN');
 const allowedOrigins = new Set([origin]);
-if (!azure) {
+if (!azure && !hosted) {
   allowedOrigins.add('http://localhost:' + port);
   allowedOrigins.add('http://127.0.0.1:' + port);
 }
@@ -20,7 +22,7 @@ for (const extra of (process.env.ALLOWED_ORIGINS || '').split(',').map(value => 
   allowedOrigins.add(new URL(extra).origin);
 }
 const schoolDomain = process.env.SCHOOL_EMAIL_DOMAIN?.trim().toLowerCase();
-const store = preview ? null : makeStore();
+const store = preview ? null : makeStore(neon ? 'neon' : undefined);
 const sessions = new Map();
 const attempts = new Map();
 const mutationLocks = new Set();
@@ -58,17 +60,25 @@ function redirect(res, target) {
   res.end();
 }
 function cookie(token, age) {
-  return 'cb_session=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age + (azure ? '; Secure' : '');
+  return 'cb_session=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + age + ((azure || hosted) ? '; Secure' : '');
 }
 function tokenOf(req) {
   return (req.headers.cookie || '').match(/(?:^|;\s*)cb_session=([a-f0-9]{64})(?:;|$)/)?.[1];
 }
-function invalidateUser(id) {
+async function invalidateUser(id) {
+  if (neon) return store.sessionInvalidate(id);
   for (const [token, session] of sessions) {
     if (session.id === id) sessions.delete(token);
   }
 }
-function issueSession(req, res, user) {
+async function issueSession(req, res, user) {
+  if (neon) {
+    await store.sessionDelete(tokenOf(req));
+    const token = crypto.randomBytes(32).toString('hex');
+    await store.sessionSet(token, { id: user.id, version: user.auth_version, expires: Date.now() + sessionSeconds * 1000 });
+    res.setHeader('Set-Cookie', cookie(token, sessionSeconds));
+    return;
+  }
   sessions.delete(tokenOf(req));
   const now = Date.now();
   for (const [key, session] of sessions) {
@@ -80,12 +90,12 @@ function issueSession(req, res, user) {
 }
 async function sessionUser(req) {
   const token = tokenOf(req);
-  const entry = sessions.get(token);
+  const entry = neon ? await store.sessionGet(token) : sessions.get(token);
   if (entry?.expires > Date.now()) {
     const user = await store.findUser(entry.id);
-    if (sessions.get(token) === entry && user?.active && user.auth_version === entry.version) return user;
+    if ((neon || sessions.get(token) === entry) && user?.active && user.auth_version === entry.version) return user;
   }
-  if (token) sessions.delete(token);
+  if (token) { if (neon) await store.sessionDelete(token); else sessions.delete(token); }
   return null;
 }
 async function authenticated(req, roles, allowTemporary = false) {
@@ -104,10 +114,11 @@ function userResponse(user) {
   return { id, username, email, full_name, role, student_id, course, year_level, department, active, must_change_password, redirect: destination(user) };
 }
 
-function rateLimit(req, action, limit) {
+async function rateLimit(req, action, limit) {
   const remote = req.socket.remoteAddress;
   const ip = azure && remote === '127.0.0.1' ? (req.headers['x-real-ip'] || remote) : remote;
-  const key = action + ':' + ip;
+  const key = action + ':' + (hosted ? String(req.headers['x-vercel-forwarded-for'] || ip).split(',')[0].trim() : ip);
+  if (neon) { await store.throttle(key, limit); return key; }
   const now = Date.now();
   for (const [id, attempt] of attempts) if (attempt.until <= now) attempts.delete(id);
   const attempt = attempts.get(key) || { count: 0, until: now + 15 * 60 * 1000 };
@@ -298,7 +309,7 @@ async function routeRequest(req, res) {
   if (method === 'GET' && ['/', '/login', '/register', '/student', '/teacher', '/admin', '/change-password'].includes(route)) {
     return page(req, res, route);
   }
-  if (method === 'GET' && route === '/health') return json(res, 200, { status: 'ok', mode: preview ? 'preview' : azure ? 'azure' : 'local' });
+  if (method === 'GET' && route === '/health') return json(res, 200, { status: 'ok', mode: neon ? 'neon-demo' : preview ? 'preview' : azure ? 'azure' : 'local' });
   if (preview) {
     if (method === 'GET' && route === '/api/session') return json(res, 200, { username: null, role: null, preview: true });
     return json(res, 503, { error: 'Design preview only. Cloud services are not connected.' });
@@ -309,7 +320,7 @@ async function routeRequest(req, res) {
   }
 
   if (method === 'POST' && route === '/api/login') {
-    const key = rateLimit(req, 'login', 8);
+    const key = await rateLimit(req, 'login', 8);
     const input = await body(req);
     const login = trim(input.login ?? input.username).toLowerCase();
     const { password } = input;
@@ -320,23 +331,23 @@ async function routeRequest(req, res) {
     fakeHash ||= hashPassword(crypto.randomUUID());
     const valid = await checkPassword(password, user?.password_hash || await fakeHash);
     if (!user?.active || !valid) fail(401, 'Invalid email, username, or password.');
-    attempts.delete(key);
-    issueSession(req, res, user);
+    if (neon) await store.resetThrottle(key); else attempts.delete(key);
+    await issueSession(req, res, user);
     return json(res, 200, userResponse(user));
   }
   if (method === 'POST' && route === '/api/register') {
-    rateLimit(req, 'registration', 20);
+    await rateLimit(req, 'registration', 20);
     const input = await body(req);
     const student_id = trim(input.student_id).toUpperCase();
     if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(student_id)) fail(400, 'Use 2 to 40 letters, numbers, or hyphens for the student ID.');
     const student = await store.createUser({
       ...profile('student', input), student_id, role: 'student', password_hash: await hashPassword(newPassword(input.password))
     });
-    issueSession(req, res, student);
+    await issueSession(req, res, student);
     return json(res, 201, userResponse(student));
   }
   if (method === 'POST' && route === '/api/logout') {
-    sessions.delete(tokenOf(req));
+    if (neon) await store.sessionDelete(tokenOf(req)); else sessions.delete(tokenOf(req));
     res.setHeader('Set-Cookie', cookie('', 0));
     return json(res, 200, { ok: true });
   }
@@ -348,7 +359,7 @@ async function routeRequest(req, res) {
   }
   if (method === 'POST' && route === '/api/password') {
     const actor = await authenticated(req, undefined, true);
-    rateLimit(req, 'password:' + actor.id, 8);
+    await rateLimit(req, 'password:' + actor.id, 8);
     const input = await body(req);
     const next = newPassword(input.new_password);
     if (typeof input.current_password !== 'string' || input.current_password.length > 256
@@ -356,8 +367,8 @@ async function routeRequest(req, res) {
     if (next === input.current_password) fail(400, 'Choose a different password.');
     const updated = await store.setPassword(actor, await hashPassword(next));
     if (!updated) fail(401, 'Please sign in again.');
-    invalidateUser(actor.id);
-    issueSession(req, res, updated);
+    await invalidateUser(actor.id);
+    await issueSession(req, res, updated);
     return json(res, 200, userResponse(updated));
   }
   if (route === '/api/admin/users') {
@@ -379,7 +390,7 @@ async function routeRequest(req, res) {
     if (typeof input.active !== 'boolean') fail(400, 'Choose an account status.');
     const user = await store.setActive(statusMatch[1], input.active, actor);
     if (!user) fail(404, 'Account not found.');
-    if (!user.active) invalidateUser(user.id);
+    if (!user.active) await invalidateUser(user.id);
     return json(res, 200, userResponse(user));
   }
   const resetMatch = route.match(/^\/api\/admin\/users\/([^/]+)\/temporary-password$/);
@@ -391,7 +402,7 @@ async function routeRequest(req, res) {
       ? crypto.randomBytes(18).toString('base64url') : newPassword(input.temporary_password);
     const user = await store.resetTeacherPassword(resetMatch[1], await hashPassword(temporary_password), actor);
     if (!user) fail(404, 'Teacher account not found.');
-    invalidateUser(user.id);
+    await invalidateUser(user.id);
     return json(res, 200, { user: userResponse(user), temporary_password });
   }
   if (method === 'GET' && route === '/api/admin/logs') {
@@ -464,7 +475,7 @@ async function handler(req, res) {
   }
 }
 
-if (preview && process.env.VERCEL) {
+if (hosted) {
   const app = require('express')();
   app.disable('x-powered-by');
   app.use(require('express').static(path.join(__dirname, 'public'), { index: false, redirect: false }));
