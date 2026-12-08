@@ -247,8 +247,9 @@ function localStore() {
   };
 }
 
-function makeStore() {
-  const mode = process.env.APP_MODE || 'local';
+function makeStore(override) {
+  const mode = override || process.env.APP_MODE || 'local';
+  if (mode === 'neon') return require('./neon-store')({ account, logEntry, announcementAction, conflict, staleSession });
   if (mode === 'local') return localStore();
   if (mode === 'azure') return require('./azure-store')({ account, logEntry, announcementAction, conflict, staleSession });
   throw Error('Invalid APP_MODE');
