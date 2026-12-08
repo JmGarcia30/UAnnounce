@@ -5,10 +5,11 @@ const crypto = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { makeStore, checkPassword, hashPassword, categories } = require('./store');
 
-const azure = process.env.APP_MODE === 'azure';
+const preview = process.env.VERCEL === '1' || process.env.APP_MODE === 'preview';
+const azure = !preview && process.env.APP_MODE === 'azure';
 const port = Number(process.env.PORT || 3000);
 const host = process.env.HOST || '127.0.0.1';
-const origin = new URL(process.env.PUBLIC_ORIGIN || 'http://localhost:' + port).origin;
+const origin = new URL(preview && process.env.VERCEL ? 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'u-announce.vercel.app') : (process.env.PUBLIC_ORIGIN || 'http://localhost:' + port)).origin;
 if (azure && !origin.startsWith('https://')) throw Error('Azure mode requires HTTPS PUBLIC_ORIGIN');
 const allowedOrigins = new Set([origin]);
 if (!azure) {
@@ -19,7 +20,7 @@ for (const extra of (process.env.ALLOWED_ORIGINS || '').split(',').map(value => 
   allowedOrigins.add(new URL(extra).origin);
 }
 const schoolDomain = process.env.SCHOOL_EMAIL_DOMAIN?.trim().toLowerCase();
-const store = makeStore();
+const store = preview ? null : makeStore();
 const sessions = new Map();
 const attempts = new Map();
 const mutationLocks = new Set();
@@ -279,6 +280,7 @@ function sendStatic(res, file, type) {
 }
 
 async function page(req, res, route) {
+  if (preview) return ['/', '/login', '/register'].includes(route) ? sendStatic(res, 'index.html', 'text/html; charset=utf-8') : redirect(res, '/login');
   if (route !== '/') {
     const user = await sessionUser(req);
     if (!user && !['/login', '/register'].includes(route)) return redirect(res, '/login');
@@ -296,7 +298,11 @@ async function routeRequest(req, res) {
   if (method === 'GET' && ['/', '/login', '/register', '/student', '/teacher', '/admin', '/change-password'].includes(route)) {
     return page(req, res, route);
   }
-  if (method === 'GET' && route === '/health') return json(res, 200, { status: 'ok', mode: azure ? 'azure' : 'local' });
+  if (method === 'GET' && route === '/health') return json(res, 200, { status: 'ok', mode: preview ? 'preview' : azure ? 'azure' : 'local' });
+  if (preview) {
+    if (method === 'GET' && route === '/api/session') return json(res, 200, { username: null, role: null, preview: true });
+    return json(res, 503, { error: 'Design preview only. Cloud services are not connected.' });
+  }
   if (method === 'GET' && route === '/api/session') {
     const user = await sessionUser(req);
     return json(res, 200, user ? userResponse(user) : { username: null, role: null });
@@ -458,13 +464,18 @@ async function handler(req, res) {
   }
 }
 
-let server;
-if (azure) {
+if (preview && process.env.VERCEL) {
   const app = require('express')();
   app.disable('x-powered-by');
+  app.use(require('express').static(path.join(__dirname, 'public'), { index: false, redirect: false }));
   app.use(handler);
-  server = app.listen(port, host);
+  module.exports = app;
 } else {
-  server = http.createServer(handler).listen(port, host);
+  const server = azure ? (() => {
+    const app = require('express')();
+    app.disable('x-powered-by');
+    app.use(handler);
+    return app.listen(port, host);
+  })() : http.createServer(handler).listen(port, host);
+  server.on('listening', () => console.log('UAnnounce listening on ' + host + ':' + server.address().port + (azure ? ' (azure)' : ' (local)')));
 }
-server.on('listening', () => console.log('UAnnounce listening on ' + host + ':' + server.address().port + (azure ? ' (azure)' : ' (local)')));
