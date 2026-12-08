@@ -688,10 +688,10 @@ async function start() {
   for (const field of document.querySelectorAll('input[type=password]')) addPasswordToggle(field);
   fillYears($('registerForm').elements.year_level);
   fillYears($('profileForm').elements.year_level);
-  await markHostedPreview();
   const route = location.pathname.replace(/\/$/, '') || '/';
   if (isAuthRoute(route)) {
     showAuthRoute(route);
+    void markHostedPreview();
     $('authShell').addEventListener('click', event => {
       const link = event.target.closest('a[href]');
       if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
