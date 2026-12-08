@@ -642,8 +642,16 @@ function renderWorkspace() {
   return showManagement();
 }
 
-function markHostedPreview() {
+async function markHostedPreview() {
   if (!location.hostname.endsWith('.vercel.app')) return;
+  const status = await fetch('/health').then(r => r.json()).catch(() => null);
+  if (status?.mode === 'neon-demo') {
+    for (const id of ['loginForm', 'registerForm']) {
+      const message = element('p', 'Temporary testing site. Use sample accounts and fictional student information only.', 'meta');
+      $(id).before(message);
+    }
+    return;
+  }
   for (const id of ['loginForm', 'registerForm']) {
     const form = $(id);
     const message = element('p', 'Design preview only. Sign-in and registration are unavailable until cloud services are connected. Do not enter real credentials.', 'meta');
@@ -658,7 +666,7 @@ async function start() {
   for (const field of document.querySelectorAll('input[type=password]')) addPasswordToggle(field);
   fillYears($('registerForm').elements.year_level);
   fillYears($('profileForm').elements.year_level);
-  markHostedPreview();
+  await markHostedPreview();
   const route = location.pathname.replace(/\/$/, '') || '/';
   if (route === '/' || route === '/login') {
     document.title = 'UAnnounce | Log in';
