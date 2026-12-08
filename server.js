@@ -286,7 +286,8 @@ async function sendAttachment(res, url, row) {
   return pipeline(stream, res);
 }
 function sendStatic(res, file, type) {
-  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  const cache = file === 'index.html' ? 'no-store' : /\.(woff2|png|jpg|svg)$/.test(file) ? 'public, max-age=86400' : 'no-cache';
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cache });
   res.end(fs.readFileSync(path.join(__dirname, 'public', file)));
 }
 
@@ -478,7 +479,9 @@ async function handler(req, res) {
 if (hosted) {
   const app = require('express')();
   app.disable('x-powered-by');
-  app.use(require('express').static(path.join(__dirname, 'public'), { index: false, redirect: false }));
+  app.use(require('express').static(path.join(__dirname, 'public'), { index: false, redirect: false, setHeaders(res, file) {
+    res.setHeader('Cache-Control', /\.(woff2|png|jpg|svg)$/.test(file) ? 'public, max-age=86400' : 'no-cache');
+  } }));
   app.use(handler);
   module.exports = app;
 } else {
