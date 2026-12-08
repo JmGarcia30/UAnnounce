@@ -1021,3 +1021,7 @@ dialog::backdrop {
     padding-inline: 10px;
   }
 }
+
+/* Shared wordmark across authenticated and public pages. */
+.dashboard-logo { height: 36px; max-width: 155px; object-fit: contain; flex-shrink: 0; }
+@media (max-width: 560px) { .dashboard-logo { height: 32px; max-width: 138px; } }
