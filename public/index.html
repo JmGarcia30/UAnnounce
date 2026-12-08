@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UAnnounce | University Announcements</title>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header id="topNav" class="nav" hidden>
+    <a class="brand" href="/">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 11v2a1 1 0 0 0 1 1h2.6l6.4 3.5a1 1 0 0 0 1.5-.87V7.37a1 1 0 0 0-1.5-.87L6.6 10H4a1 1 0 0 0-1 1Z"/>
+          <path d="M18.5 9.2a4.5 4.5 0 0 1 0 5.6"/>
+        </svg>
+      </span>
+      <span>UAnnounce</span>
+      <span class="brand-sub">University Portal</span>
+    </a>
+    <nav id="mainNav" aria-label="Account" hidden></nav>
+  </header>
+
+  <main id="main">
+    <section id="authShell" class="auth-shell" hidden>
+      <div class="auth-left">
+        <div class="auth-inner">
+          <div class="auth-top">
+            <a class="brand auth-brand" href="/">
+              <img class="auth-logo-img" src="/uannounce-logo.png" alt="UAnnounce">
+            </a>
+            <nav class="auth-tabs" aria-label="Authentication">
+              <a id="tabLogin" class="auth-tab" href="/login">Log in</a>
+              <a id="tabRegister" class="auth-tab" href="/register">Register</a>
+            </nav>
+          </div>
+
+          <div id="landing" class="auth-panel" hidden>
+            <div class="auth-header">
+              <h1 id="signInTitle">Welcome back</h1>
+              <p>Sign in to stay updated with your campus announcements.</p>
+            </div>
+            <form id="loginForm" class="auth-form">
+              <label>Email address or username<input name="login" autocomplete="username" placeholder="you@university.edu" maxlength="254" required></label>
+              <label>Password<input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" maxlength="256" required></label>
+              <button class="button auth-submit" type="submit">Log in</button>
+            </form>
+            <p class="auth-switch">Don't have an account? <a href="/register">Register</a></p>
+          </div>
+
+          <div id="registration" class="auth-panel" hidden>
+            <div class="auth-header">
+              <h1>Create an account</h1>
+              <p>Register as a student to stay updated with your campus announcements.</p>
+            </div>
+            <form id="registerForm" class="auth-form">
+              <label>Full name<input name="full_name" autocomplete="name" placeholder="Juan Dela Cruz" maxlength="120" required></label>
+              <div class="form-row">
+                <label>Student ID<input name="student_id" placeholder="e.g. UA-2026-001" maxlength="40" required></label>
+                <label><span id="registerYearLabel">Year level</span><select name="year_level" aria-labelledby="registerYearLabel" required><option value="">Choose a year</option></select></label>
+              </div>
+              <div class="form-row">
+                <label>School email address<input name="email" type="email" autocomplete="email" placeholder="you@university.edu" maxlength="254" required></label>
+                <label>Course<input name="course" placeholder="e.g. BS Computer Science" maxlength="100" required></label>
+              </div>
+              <div class="form-row">
+                <label>Password<input name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" maxlength="256" required aria-describedby="registerHint"></label>
+                <label>Confirm password<input name="confirm_password" type="password" autocomplete="new-password" placeholder="Re-enter password" minlength="8" maxlength="256" required></label>
+              </div>
+              <p id="registerHint" class="meta">At least 8 characters, including letters and a number or symbol.</p>
+              <button class="button auth-submit" type="submit">Create account</button>
+            </form>
+            <p class="auth-switch">Already have an account? <a href="/login">Log in</a></p>
+          </div>
+        </div>
+      </div>
+
+      <aside class="auth-right" aria-hidden="true">
+        <div class="auth-visual">
+          <img src="/campus.jpg" alt="University of the Assumption campus">
+        </div>
+      </aside>
+    </section>
+
+    <section id="workspace" class="container workspace-shell" hidden>
+      <header class="section-head workspace-head">
+        <div>
+          <span id="roleLabel" class="eyebrow muted"></span>
+          <h1 id="workspaceTitle"></h1>
+          <p id="welcome"></p>
+        </div>
+      </header>
+      <nav id="workspaceNav" class="workspace-nav" aria-label="Dashboard"></nav>
+      <div id="statusMessage" class="panel-message" role="status" hidden></div>
+
+      <section id="feedView" class="workspace-panel" hidden>
+        <div class="section-head">
+          <h2>Latest announcements</h2>
+          <label class="search"><span>Search</span><input id="search" placeholder="Search announcements…" type="search"></label>
+        </div>
+        <div id="filters" class="filters" role="group" aria-label="Categories"></div>
+        <div id="feed" class="feed" aria-live="polite"></div>
+      </section>
+
+      <section id="manageView" class="workspace-panel" hidden>
+        <div id="stats" class="stats" aria-label="Overview"></div>
+        <div class="card list-card">
+          <div class="section-head panel-head">
+            <h2 id="manageTitle">Announcements</h2>
+            <button class="button" id="newPost" type="button">Create announcement</button>
+          </div>
+          <div id="manageList" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="editorView" class="workspace-panel card editor" hidden>
+        <div class="section-head panel-head"><h2 id="editorTitle">New announcement</h2><button id="cancelPost" type="button" class="button outline">Cancel</button></div>
+        <form id="postForm">
+          <label>Title<input name="title" required maxlength="200"></label>
+          <div class="form-row">
+            <label><span id="categoryLabel">Category</span><select name="category" aria-labelledby="categoryLabel"><option>Academic</option><option>Events</option><option>Emergency</option><option>General</option></select></label>
+            <label><span id="postStatusLabel">Status</span><select name="status" aria-labelledby="postStatusLabel"><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
+          </div>
+          <label>Announcement details<textarea name="content" rows="7" required maxlength="12000"></textarea></label>
+          <label>Attachment (PDF, JPG or PNG, up to 10 MB)<input name="attachment" type="file" accept=".pdf,.jpg,.jpeg,.png"></label>
+          <a id="existingDownload" class="attachment current-attachment" hidden></a>
+          <label id="existingFile" class="check" hidden><input name="removeAttachment" type="checkbox">Remove current attachment</label>
+          <button class="button" type="submit">Save announcement</button>
+        </form>
+      </section>
+
+      <section id="accountsView" class="workspace-panel card list-card" hidden>
+        <div class="section-head panel-head">
+          <h2 id="accountsTitle"></h2>
+          <button id="newTeacher" class="button" type="button">Create teacher account</button>
+        </div>
+        <form id="teacherForm" class="inline-form" hidden>
+          <label>Full name<input name="full_name" maxlength="120" autocomplete="off" required></label>
+          <label>School email<input name="email" maxlength="254" type="email" autocomplete="off" required></label>
+          <label>Department (optional)<input name="department" maxlength="100"></label>
+          <div class="actions">
+            <button class="button" type="submit">Create account</button>
+            <button class="button outline" type="button" id="cancelTeacher">Cancel</button>
+          </div>
+        </form>
+        <div id="accountList" aria-live="polite"></div>
+      </section>
+
+      <section id="logsView" class="workspace-panel card list-card" hidden>
+        <h2 id="logsHeading" tabindex="-1">Activity logs</h2>
+        <div id="logsList"></div>
+        <nav id="logsPagination" class="log-pagination" aria-label="Activity log pages" hidden>
+          <span id="logsPage" role="status"></span>
+          <div class="actions">
+            <button id="logsPrevious" class="button outline" type="button">Previous</button>
+            <button id="logsNext" class="button outline" type="button">Next</button>
+          </div>
+        </nav>
+      </section>
+
+      <section id="profileView" class="workspace-panel card settings" hidden>
+        <h2>My profile</h2>
+        <form id="profileForm">
+          <label>Full name<input name="full_name" maxlength="120" autocomplete="name" required></label>
+          <label id="profileEmail">School email<input name="email" type="email" maxlength="254" autocomplete="email"></label>
+          <div id="profileStudent">
+            <div class="form-row">
+              <label>Student ID<input name="student_id" readonly></label>
+              <label><span id="profileYearLabel">Year level</span><select name="year_level" aria-labelledby="profileYearLabel"><option value="">Choose a year</option></select></label>
+            </div>
+            <label>Course<input name="course" maxlength="100"></label>
+          </div>
+          <label id="profileDepartment">Department (optional)<input name="department" maxlength="100"></label>
+          <button class="button" type="submit">Save profile</button>
+        </form>
+      </section>
+
+      <section id="passwordView" class="workspace-panel card settings" hidden>
+        <h2>Change password</h2>
+        <p id="temporaryMessage" hidden>Set a new password to finish signing in. Enter the temporary password in the Current password field.</p>
+        <form id="passwordForm">
+          <label>Current password<input name="current_password" type="password" autocomplete="current-password" maxlength="256" required></label>
+          <label>New password<input name="new_password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required aria-describedby="passwordHint"></label>
+          <label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>
+          <p id="passwordHint" class="meta">At least 8 characters, including letters and a number or symbol.</p>
+          <button class="button" type="submit">Update password</button>
+        </form>
+      </section>
+    </section>
+
+    <dialog id="announcementDialog" aria-labelledby="announcementTitle">
+      <div class="dialog-head">
+        <div><span id="announcementCategory" class="tag"></span><h2 id="announcementTitle" tabindex="-1"></h2><p id="announcementMeta" class="meta"></p></div>
+        <button id="closeAnnouncement" class="button outline" type="button" aria-label="Close announcement">Close</button>
+      </div>
+      <div class="dialog-content" tabindex="0" role="region" aria-label="Announcement details"><p id="announcementBody"></p><div id="announcementFiles"></div></div>
+    </dialog>
+
+    <dialog id="confirmDialog" class="compact-dialog" aria-labelledby="confirmTitle">
+      <h2 id="confirmTitle"></h2><p id="confirmMessage"></p>
+      <form method="dialog" class="actions"><button class="button outline" value="cancel" autofocus>Cancel</button><button id="confirmAction" class="button destructive" value="confirm"></button></form>
+    </dialog>
+
+    <dialog id="teacherReset" class="compact-dialog" aria-labelledby="teacherResetTitle">
+      <h2 id="teacherResetTitle">Reset teacher password</h2>
+      <p>The current password and existing sessions will stop working when you save.</p>
+      <form id="teacherResetForm">
+        <label>New temporary password<input name="temporary_password" type="password" autocomplete="new-password" minlength="8" maxlength="256" aria-describedby="teacherResetHint" autofocus></label>
+        <p id="teacherResetHint" class="meta">At least 8 characters with letters and a number or symbol, or leave empty to generate one.</p>
+        <p id="teacherResetError" class="form-error" role="alert" hidden></p>
+        <div class="actions">
+          <button id="cancelTeacherReset" class="button outline" type="button">Cancel</button>
+          <button class="button" type="submit">Reset password</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="teacherCredentials" class="compact-dialog" aria-labelledby="credentialsTitle">
+      <h2 id="credentialsTitle">Teacher account created</h2>
+      <p>Copy the temporary password before closing this window. Share it privately so the teacher can sign in and choose a new password.</p>
+      <label>Sign-in email<input id="credentialEmail" readonly></label>
+      <label>Temporary password<input id="credentialPassword" type="password" readonly></label>
+      <p id="credentialMessage" class="meta" role="status"></p>
+      <form method="dialog" class="actions"><button id="copyTeacherPassword" class="button outline" type="button" autofocus>Copy password</button><button class="button">Done</button></form>
+    </dialog>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+  </main>
+  <footer id="workspaceFooter" class="container footer" hidden><span>UAnnounce · University Announcement System</span></footer>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "classboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test test/*.test.js",
+    "init-admin": "node --env-file-if-exists=.env scripts/init-admin.js",
+    "test:browser": "node --test test/browser.check.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mssql": "^11.0.1",
+    "@azure/storage-blob": "^12.27.0",
+    "@azure/identity": "^4.10.0"
+  }
+}
